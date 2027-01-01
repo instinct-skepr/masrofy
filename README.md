@@ -1,89 +1,48 @@
 # مصروفي — Masrofy
 
-A native Android expense app (Kotlin + Jetpack Compose) built around a daily spending
-allowance: you enter your salary and your recurring items once, and the app tells you how much
-you may spend today and how much is actually left after the items still due this month.
+تطبيق مصاريف أندرويد أصلي (Kotlin + Jetpack Compose) مبني حول بدل يومي: بتدخل مرتبك وبنودك المتكررة مرة واحدة، والتطبيق يقولك تقدر تصرف كام النهاردة وكام فاضل فعلاً بعد البنود اللي لسه مستحقة الشهر ده.
 
-Masrofy is Arabic-first (RTL) and light on resources: no web runtime, no bundled fonts, no
-heavy assets. The release APK is under 2 MB.
+التطبيق عربي أولاً (RTL) وخفيف على الجهاز: من غير web runtime، ولا خطوط مدمجة، ولا أصول تقيلة. الـAPK بتاع الإصدار أقل من 2 ميجا.
 
-## What it does
+## إيه اللي بيعمله
 
-- **Daily allowance.** Two numbers on the home screen: what you may spend today, and what is
-  really left after the flexible items still due. It recalculates as the month goes on.
-- **Recurring items with a mode.** Every item is either محجوز (reserved — taken out of the
-  month up front) or اختياري (flexible — counted only when you confirm it). Nothing is
-  deducted silently.
-- **Wallets.** Cash, e-wallet, bank account, card, savings, or a custom wallet. Transfers
-  between wallets are first-class. A wallet can be excluded from the daily maths (savings).
-- **Quick add.** A floating bubble over other apps opens the add sheet without leaving what
-  you were doing: amount, category, wallet, note.
-- **Reports.** Last 7 days, a calendar of what is due this month, and per-category totals.
-- **Reminders and calendar.** Optional recurring reminders and Google Calendar sync of due
-  dates.
-- **Import / export.** The whole dataset as JSON.
+- **بدل يومي.** رقمين على الشاشة الرئيسية: اللي تقدر تصرفه النهاردة، واللي فاضل فعلاً بعد البنود المرنة اللي لسه مستحقة. بيتحسب من جديد مع تقدم الشهر.
+- **بنود متكررة بوضع.** كل بند إما محجوز (بيتخصم من الشهر من الأول) أو اختياري (بيتحسب بس لما تأكده). مفيش خصم بيحصل من غير علمك.
+- **محافظ.** كاش، محفظة إلكترونية، حساب بنكي، كارت، مدخرات، أو محفظة مخصصة. التحويل بين المحافظ مدعوم كعملية أساسية، والمحفظة ممكن تستثنيها من حساب اليوم (مدخرات).
+- **إضافة سريعة.** فقاعة عائمة فوق التطبيقات التانية تفتح شاشة الإضافة من غير ما تسيب اللي بتعمله: المبلغ، التصنيف، المحفظة، ملاحظة.
+- **تقارير.** آخر 7 أيام، تقويم باللي مستحق الشهر ده، وإجماليات لكل تصنيف.
+- **تذكيرات وتقويم.** تذكيرات متكررة اختيارية ومزامنة مواعيد الاستحقاق مع Google Calendar.
+- **استيراد وتصدير.** كل البيانات كملف JSON.
 
-## Build
+## البناء
 
-Requirements:
+المتطلبات:
 
 - JDK 17
-- Gradle **9.9.4** (the project has no wrapper checked in; install Gradle 9.9.4 or run it from
-  a local install)
-- Android SDK with **compileSdk 37** and build-tools 37.0.0 (`minSdk 26`, `targetSdk 34`)
-- `local.properties` with your `sdk.dir`
+- Gradle **9.9.4** (المشروع من غير wrapper في المستودع، فثبّت Gradle 9.9.4 أو استخدم نسخة محلية)
+- Android SDK فيه **compileSdk 37** وbuild-tools 37.0.0 (`minSdk 26`، `targetSdk 34`)
+- ملف `local.properties` فيه `sdk.dir`
 
 ```bash
-gradle assembleRelease     # release APK (R8, resource shrinking)
-gradle assembleDebug       # debug build
-gradle testDebugUnitTest   # unit tests + the screenshot renderer
+gradle assembleRelease     # APK الإصدار (R8 وتقليص الموارد)
+gradle assembleDebug       # نسخة الديبج
+gradle testDebugUnitTest   # اختبارات الوحدة وراسم الشاشة
 ```
 
-The release APK lands in `app/build/outputs/apk/release/`.
+الـAPK بيطلع في `app/build/outputs/apk/release/`.
 
-### Signing
+## التوقيع
 
-The keystore is **not** in this repository. To produce a signed release, provide the signing
-values through `gradle.properties` or environment variables:
+الـkeystore مش في المستودع. عشان تطلع نسخة موقعة، حدد القيم دي في `gradle.properties` أو كمتغيرات بيئة: `MASROFY_STORE_FILE` و`MASROFY_STORE_PASSWORD` و`MASROFY_KEY_ALIAS` و`MASROFY_KEY_PASSWORD`. من غيرهم نسخة الـrelease بتتبني غير موقعة.
 
-```properties
-MASROFY_STORE_FILE=/absolute/path/to/your.jks
-MASROFY_STORE_PASSWORD=...
-MASROFY_KEY_ALIAS=...
-MASROFY_KEY_PASSWORD=...
-```
+## الإصدارات (GitHub Actions)
 
-Without them `assembleRelease` still builds, just unsigned.
+- كل push على الفرع الافتراضي **بيبني بس** ومش بينشر أي إصدار.
+- الإصدار بيتعمل بس لما تطلبه بنفسك: تشغيل يدوي من تبويب Actions (`workflow_dispatch`)، أو push لـtag بيبدأ بـ`v`.
+- قيم التوقيع اختيارية كـsecrets في المستودع: `MASROFY_STORE_FILE` (base64)، `MASROFY_STORE_PASSWORD`، `MASROFY_KEY_ALIAS`، `MASROFY_KEY_PASSWORD`. من غيرهم الـAPK بيطلع غير موقّع والـworkflow بيفضل أخضر.
+- مفيش رفع نسخة تلقائي عند أي تعديل، ومفيش تغيير لرقم النسخة من الـworkflow.
 
-## Tests
+## اللي متأكد منه واللي لأ
 
-`gradle testDebugUnitTest` runs the engine, ledger and recurring-schedule tests, plus
-`ScreenshotTest`, a Robolectric renderer that draws the four screens to PNG files under
-`/downloads/` so the layout can be inspected without a device. The screenshot test writes to an
-absolute path, so on another machine adjust that path first.
-
-## Project layout
-
-```
-app/src/main/java/me/skepr/masrofy/
-  data/      models, JSON store, ledger
-  engine/    the allowance engine (pure Kotlin, unit tested)
-  money/     money parsing and formatting
-  notify/    reminders and due-date scheduling
-  calendar/  Google Calendar sync
-  overlay/   the floating bubble service (TYPE_APPLICATION_OVERLAY)
-  ui/        Compose screens, theme, shared components
-app/src/test/java/me/skepr/masrofy/   unit tests and the screenshot renderer
-```
-
-## Notes
-
-- The floating bubble needs the "display over other apps" permission; the app asks for it on
-  first run and the feature is optional.
-- The bubble's window uses absolute `Gravity.TOP or Gravity.LEFT`, so its position math is the
-  same on RTL and LTR devices.
-- The app draws no custom fonts: it uses the system font.
-
-## Version
-
-**2.6.0** (versionCode 16)
+- **متأكد:** الكود بيتبني في CI (Gradle 9.9.4، `assembleRelease`) وطلع منه APK للإصدار 2.6.0 حجمه 1.83 ميجا، غير موقّع لأن مفيش secrets توقيع.
+- **غير متأكد:** مفيش تشغيل على جهاز أو محاكي هنا، فسلوك التطبيق وقت التشغيل (الفقاعة العائمة، التذكيرات، مزامنة التقويم، الإشعارات) مش متحقق منه في CI. الـAPK غير الموقّع ده للفحص فقط، ومش بديل عن نسخة موقعة تنزّل على جهاز.
