@@ -21,49 +21,49 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      - name: Check the latest published release
-        id: latest
+      - name: Decide whether this version needs a release
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
-          latest=${tag#v}
+          tag=${{ steps.version.outputs.tag }}
           version=${{ steps.version.outputs.version }}
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [ -z "$tag" ]; then
-            new=true
-          elif [ "$latest" = "$version" ]; then
-            new=false
-          elif [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)" = "$version" ]; then
-            new=true
+          latest=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || true)
+          latest=${latest#v}
+          if gh release view "$tag" >/dev/null 2>&1; then
+            publish=false
+            echo "Release $tag already exists; nothing to publish."
+          elif [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)" = "$version" ]; then
+            publish=true
+            echo "Publishing $tag (latest published: ${latest:-none})."
           else
-            new=false
+            publish=false
+            echo "Version $version is not newer than $latest; nothing to publish."
           fi
-          echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "latest=${tag:-none} this=v$version publish=$new"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
-        if: steps.latest.outputs.new == 'true'
+        if: steps.gate.outputs.publish == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
-        if: steps.latest.outputs.new == 'true'
+        if: steps.gate.outputs.publish == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.4'
 
       - name: Set up Android SDK
-        if: steps.latest.outputs.new == 'true'
+        if: steps.gate.outputs.publish == 'true'
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platforms;android-37" "build-tools;37.0.0" > /dev/null 2>&1 || true
 
       - name: Optional signing secrets
         id: signing
-        if: steps.latest.outputs.new == 'true'
+        if: steps.gate.outputs.publish == 'true'
         env:
           STORE_BASE64: ${{ secrets.MASROFY_STORE_FILE }}
           STORE_PASSWORD: ${{ secrets.MASROFY_STORE_PASSWORD }}
@@ -84,11 +84,11 @@ jobs:
           fi
 
       - name: Build release APK
-        if: steps.latest.outputs.new == 'true'
+        if: steps.gate.outputs.publish == 'true'
         run: gradle assembleRelease --no-daemon
 
       - name: Publish GitHub release
-        if: steps.latest.outputs.new == 'true'
+        if: steps.gate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
