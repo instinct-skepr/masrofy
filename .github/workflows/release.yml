@@ -3,10 +3,15 @@ name: Release
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -21,49 +26,24 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      - name: Decide whether this version needs a release
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=${{ steps.version.outputs.tag }}
-          version=${{ steps.version.outputs.version }}
-          latest=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || true)
-          latest=${latest#v}
-          if gh release view "$tag" >/dev/null 2>&1; then
-            publish=false
-            echo "Release $tag already exists; nothing to publish."
-          elif [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)" = "$version" ]; then
-            publish=true
-            echo "Publishing $tag (latest published: ${latest:-none})."
-          else
-            publish=false
-            echo "Version $version is not newer than $latest; nothing to publish."
-          fi
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-
       - name: Set up JDK 17
-        if: steps.gate.outputs.publish == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
-        if: steps.gate.outputs.publish == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.4'
 
       - name: Set up Android SDK
-        if: steps.gate.outputs.publish == 'true'
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platforms;android-37" "build-tools;37.0.0" > /dev/null 2>&1 || true
 
       - name: Optional signing secrets
         id: signing
-        if: steps.gate.outputs.publish == 'true'
         env:
           STORE_BASE64: ${{ secrets.MASROFY_STORE_FILE }}
           STORE_PASSWORD: ${{ secrets.MASROFY_STORE_PASSWORD }}
@@ -84,8 +64,26 @@ jobs:
           fi
 
       - name: Build release APK
-        if: steps.gate.outputs.publish == 'true'
         run: gradle assembleRelease --no-daemon
+
+      - name: Decide whether a release should be published
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=${{ steps.version.outputs.tag }}
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] && [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Branch push: build only. A release is published only when this workflow is run manually or a v* tag is pushed."
+            exit 0
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Release $tag already exists; nothing to publish."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "Will publish $tag."
+          fi
 
       - name: Publish GitHub release
         if: steps.gate.outputs.publish == 'true'
@@ -95,6 +93,12 @@ jobs:
           version=${{ steps.version.outputs.version }}
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk "dist/masrofy-$version.apk"
-          gh release create "${{ steps.version.outputs.tag }}" "dist/masrofy-$version.apk" \
+          if ! gh release create "${{ steps.version.outputs.tag }}" "dist/masrofy-$version.apk" \
             --title "Masrofy $version" \
-            --notes "Masrofy $version release build."
+            --notes "Masrofy $version release build."; then
+            if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+              echo "Release ${{ steps.version.outputs.tag }} was published by a parallel run."
+              exit 0
+            fi
+            exit 1
+          fi
